@@ -106,6 +106,14 @@ python -m cognix.cli run "calculate 2+2" --save state.json
 python -m cognix.cli inspect state.json
 ```
 
+Two global flags go before the subcommand: `--config cognix.json` loads a
+config file over the defaults, and `--workspace DIR` picks the directory
+the file and note tools are jailed to (a temp dir otherwise). `run` also
+takes `--priority` (default 0.7) and repeatable `--observe TEXT`, which
+seeds observations before the goal starts. `eval --scenario NAME` runs one
+scenario by name, and `eval --json` prints the metrics json after the
+report table.
+
 Or from Python:
 
 ```python
