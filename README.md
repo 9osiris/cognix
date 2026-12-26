@@ -65,7 +65,7 @@ outcome, all in one process you can inspect.
 +---------------+               +---------------+
         |
 +-------v-------+
-| persistence   |  versioned json, atomic writes, save/load
+| persistence   |  versioned json or sqlite snapshots, save/load
 +---------------+
 ```
 
@@ -104,6 +104,10 @@ python -m cognix.cli eval
 # save / inspect state
 python -m cognix.cli run "calculate 2+2" --save state.json
 python -m cognix.cli inspect state.json
+
+# or save to sqlite: every save is a snapshot you can roll back to
+python -m cognix.cli run "calculate 2+2" --save state.db
+python -m cognix.cli saves state.db
 ```
 
 Two global flags go before the subcommand: `--config cognix.json` loads a
@@ -283,6 +287,19 @@ restores everything: memories, beliefs, goals, arousal, curiosity,
 replay policy, strategy ledger, trace, config. The CLI `init` command
 scaffolds a workspace with config.
 
+Give the path a `.db`, `.sqlite`, or `.sqlite3` ending and the same
+save/load calls use sqlite instead. Json saves overwrite, so one bad
+save eats the good one; the sqlite backend appends a snapshot row per
+save inside a transaction, so the last good state survives a crash and
+older states stay reachable. `SqliteStateStore` in
+`cognix/persistence.py` is the direct api: named saves in one file,
+`load(name)` for the newest snapshot, `load_snapshot(id)` to roll
+back, `list_snapshots()`, `prune(name, keep=5)` to trim history.
+From the cli, `python -m cognix.cli saves state.db` lists snapshots
+and `--prune N` keeps only the newest N. The envelope and version
+checks are shared, so a save written by a newer cognix is rejected the
+same way in both backends.
+
 ## design notes
 
 - Everything is explicit state, no hidden globals, so the whole mind can
@@ -301,7 +318,7 @@ cognix/
   runtime.py        the cognitive cycle
   config.py         layered configuration
   events.py         pub/sub event bus between subsystems
-  persistence.py    versioned state save/load
+  persistence.py    versioned state save/load, json + sqlite backends
   plugins.py        plugin loading
   cli.py repl.py batch.py
   memory/           working, episodic, semantic, consolidation,
