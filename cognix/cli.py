@@ -5,12 +5,14 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 from .config import Config
 from .evals.harness import format_report, run_all
 from .evals.metrics import summarize as summarize_metrics
 from .evals.scenarios import build_scenarios
 from .introspection.inspect import summarize, summary
+from .persistence import SqliteStateStore, StateError, is_sqlite_path
 from .runtime import CognitiveRuntime
 
 
@@ -180,6 +182,30 @@ def cmd_calibrate(args):
     return 0
 
 
+def cmd_saves(args):
+    if not is_sqlite_path(args.state):
+        print("saves only works on a sqlite state file (.db/.sqlite/.sqlite3)")
+        return 1
+    store = SqliteStateStore(args.state)
+    try:
+        if args.prune is not None:
+            removed = store.prune(args.name or "default", keep=args.prune)
+            print("pruned %d snapshot(s)" % removed)
+        rows = store.list_snapshots(name=args.name, limit=args.limit)
+    except StateError as exc:
+        print("error: %s" % exc)
+        return 1
+    if not rows:
+        print("no snapshots")
+        return 0
+    for row in rows:
+        when = time.strftime("%Y-%m-%d %H:%M:%S",
+                             time.localtime(row["created_at"]))
+        print("#%d %s v%d %s %d bytes" % (
+            row["id"], row["name"], row["version"], when, row["bytes"]))
+    return 0
+
+
 def cmd_init(args):
     target = args.dir or "cognix_workspace"
     os.makedirs(target, exist_ok=True)
@@ -226,11 +252,10 @@ def build_parser():
 
     p_batch = sub.add_parser("batch", help="run a .cx batch script")
     p_batch.add_argument("script", help="path to batch script")
-    p_batch.add_argument("--save", default=None, help="save state to path after")
     p_batch.set_defaults(func=cmd_batch)
 
     p_inspect = sub.add_parser("inspect", help="summarize a saved state file")
-    p_inspect.add_argument("state", help="path to state json")
+    p_inspect.add_argument("state", help="path to state json or .db")
     p_inspect.set_defaults(func=cmd_inspect)
 
     p_init = sub.add_parser("init", help="create a workspace")
@@ -264,6 +289,15 @@ def build_parser():
     p_calibrate.add_argument("--load", default=None,
                              help="load state file first")
     p_calibrate.set_defaults(func=cmd_calibrate)
+
+    p_saves = sub.add_parser("saves", help="list snapshots in a sqlite state file")
+    p_saves.add_argument("state", help="path to state .db")
+    p_saves.add_argument("--name", default=None, help="only this save name")
+    p_saves.add_argument("--limit", type=int, default=20,
+                         help="how many snapshots to show")
+    p_saves.add_argument("--prune", type=int, default=None,
+                         help="keep only this many snapshots for the name")
+    p_saves.set_defaults(func=cmd_saves)
 
     return parser
 
